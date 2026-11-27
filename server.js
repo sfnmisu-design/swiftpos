@@ -51,7 +51,7 @@ const MANIFEST_JSON = JSON.stringify({
 // API calls (/data/*) are never cached — the app's own localStorage handles
 // offline data, and syncs to the server when back online.
 const SW_JS = `
-const CACHE='swiftpos-v1';
+const CACHE='swiftpos-v2';
 const SHELL=['/','/pos.html','/manifest.json'];
 self.addEventListener('install',function(e){
   self.skipWaiting();
@@ -68,6 +68,7 @@ self.addEventListener('fetch',function(e){
   var url=new URL(e.request.url);
   if(e.request.method!=='GET') return;                 // never cache POSTs (saves)
   if(url.pathname.indexOf('/data/')===0) return;        // never cache API/sync
+  if(url.pathname.indexOf('/track')===0) return;        // never cache public tracking (status changes)
   if(url.pathname==='/ping'||url.pathname==='/debug') return;
   // App shell: network-first, fall back to cache when offline
   if(url.pathname==='/'||url.pathname==='/pos.html'||url.pathname==='/manifest.json'||url.pathname==='/sw.js'){
@@ -148,13 +149,19 @@ function money(n){return '$'+Number(n||0).toFixed(2);}
 function getId(){var m=location.search.match(/[?&]id=([^&]+)/);return m?decodeURIComponent(m[1]):'';}
 function fmtDate(s){try{var d=new Date(s);return d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}catch(e){return s;}}
 var id=getId();
-if(!id){ document.getElementById('root').innerHTML='<div class="msg"><h2>No ticket number</h2><p>Please scan the QR code on your drop-off receipt.</p></div>'; }
-else {
-  fetch('/track/data?id='+encodeURIComponent(id)).then(function(r){return r.json();}).then(function(j){
-    if(!j||!j.ok){ document.getElementById('root').innerHTML='<div class="msg"><h2>Ticket not found</h2><p>Check the number on your receipt, or contact the shop.</p></div>'; return; }
-    render(j.ticket);
-  }).catch(function(){ document.getElementById('root').innerHTML='<div class="msg"><h2>Could not load</h2><p>Please try again in a moment.</p></div>'; });
+var __first=true;
+function loadStatus(){
+  if(!id){ document.getElementById('root').innerHTML='<div class="msg"><h2>No ticket number</h2><p>Please scan the QR code on your drop-off receipt.</p></div>'; return; }
+  // cache-buster + no-store so the status is always fresh, never a cached copy
+  fetch('/track/data?id='+encodeURIComponent(id)+'&_='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+    if(!j||!j.ok){ if(__first) document.getElementById('root').innerHTML='<div class="msg"><h2>Ticket not found</h2><p>Check the number on your receipt, or contact the shop.</p></div>'; return; }
+    __first=false; render(j.ticket);
+  }).catch(function(){ if(__first) document.getElementById('root').innerHTML='<div class="msg"><h2>Could not load</h2><p>Please try again in a moment.</p></div>'; });
 }
+loadStatus();
+// auto-refresh every 20s and whenever the customer returns to the page
+setInterval(loadStatus, 20000);
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') loadStatus(); });
 function render(t){
   var st=t.status||'received';
   var curIdx=STAGES.map(function(s){return s.k;}).indexOf(st);
@@ -429,7 +436,7 @@ async function start() {
         // Only expose safe, customer-facing fields
         const price = Number(t.estCost||t.price||0);
         const deposit = Number(t.deposit||0);
-        return sendJ(res,200,{ ok:true, ticket:{
+        const payload = { ok:true, ticket:{
           id: t.id,
           device: t.device||'',
           status: t.status || (t.collected ? 'collected' : 'received'),
@@ -441,12 +448,15 @@ async function start() {
           balance: Math.max(0, price - deposit),
           storeName: (await safeStoreName()),
           storePhone: (await safeStorePhone())
-        }});
+        }};
+        cors(res);
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store, no-cache, must-revalidate, max-age=0','Pragma':'no-cache','Expires':'0'});
+        return res.end(JSON.stringify(payload));
       }catch(e){ return sendJ(res,500,{ok:false,error:'server error'}); }
     }
     if (url.split('?')[0]==='/track' && method==='GET') {
       cors(res);
-      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache, must-revalidate'});
       return res.end(TRACK_HTML);
     }
 
