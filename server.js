@@ -95,6 +95,101 @@ self.addEventListener('fetch',function(e){
 });
 `;
 
+// ── Public repair-tracking page (served at /track) ──
+const TRACK_HTML = `<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Track Your Repair</title>
+<link rel="icon" href="/manifest.json">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+body{background:linear-gradient(160deg,#0F6E56,#1D9E75);min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:28px 16px;color:#1a1a1a;}
+.wrap{width:100%;max-width:420px;}
+.card{background:#fff;border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);overflow:hidden;}
+.hd{background:linear-gradient(135deg,#0F6E56,#22B083);color:#fff;padding:20px 22px;text-align:center;}
+.hd .store{font-size:17px;font-weight:800;}
+.hd .sub{font-size:12px;opacity:.85;margin-top:2px;}
+.body{padding:22px;}
+.row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #eee;font-size:14px;}
+.row:last-child{border-bottom:none;}
+.row .k{color:#777;}
+.row .v{font-weight:700;text-align:right;}
+.tid{font-family:monospace;}
+.status-box{text-align:center;margin:8px 0 18px;}
+.badge{display:inline-block;padding:9px 18px;border-radius:30px;font-size:15px;font-weight:800;}
+.steps{display:flex;justify-content:space-between;margin:22px 4px 6px;position:relative;}
+.steps::before{content:'';position:absolute;top:13px;left:8%;right:8%;height:3px;background:#e5e5e5;z-index:0;}
+.stp{position:relative;z-index:1;text-align:center;flex:1;}
+.dot{width:26px;height:26px;border-radius:50%;background:#e5e5e5;color:#999;display:flex;align-items:center;justify-content:center;margin:0 auto 5px;font-size:12px;font-weight:800;}
+.stp.done .dot{background:#1D9E75;color:#fff;}
+.stp.cur .dot{background:#0F6E56;color:#fff;box-shadow:0 0 0 4px rgba(29,158,117,.25);animation:pulse 1.6s infinite;}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 4px rgba(29,158,117,.25)}50%{box-shadow:0 0 0 7px rgba(29,158,117,.12)}}
+.stp .lbl{font-size:9px;color:#888;font-weight:600;line-height:1.2;}
+.stp.done .lbl,.stp.cur .lbl{color:#0F6E56;}
+.msg{text-align:center;padding:40px 20px;color:#fff;}
+.msg h2{font-size:20px;margin-bottom:8px;}
+.ft{text-align:center;font-size:11px;color:#888;padding:14px;}
+.ready-note{background:#E8F7F1;color:#0F6E56;border-radius:12px;padding:12px;text-align:center;font-weight:700;font-size:14px;margin-top:4px;}
+.loading{text-align:center;color:#fff;padding:50px;font-size:15px;}
+.callbtn{display:block;text-align:center;background:#1D9E75;color:#fff;text-decoration:none;padding:12px;border-radius:12px;font-weight:700;margin-top:14px;font-size:14px;}
+</style></head>
+<body><div class="wrap" id="root"><div class="loading">Loading your repair status…</div></div>
+<script>
+var STAGES=[
+  {k:'received',label:'Received',emoji:'1'},
+  {k:'diagnosing',label:'Checking',emoji:'2'},
+  {k:'repairing',label:'Repairing',emoji:'3'},
+  {k:'ready',label:'Ready',emoji:'4'},
+  {k:'collected',label:'Collected',emoji:'5'}
+];
+var STATUS_LABEL={received:'📥 Received',diagnosing:'🔍 Being Checked',repairing:'🔧 Being Repaired',ready:'✅ Ready for Pickup',collected:'🎉 Collected',cancelled:'❌ Cancelled'};
+var STATUS_COLOR={received:'#FFF3E0|#E65100',diagnosing:'#E3F2FD|#1565C0',repairing:'#F3E5F5|#6A1B9A',ready:'#E8F5E9|#2E7D32',collected:'#ECEFF1|#546E7A',cancelled:'#FCEBEB|#C62828'};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function money(n){return '$'+Number(n||0).toFixed(2);}
+function getId(){var m=location.search.match(/[?&]id=([^&]+)/);return m?decodeURIComponent(m[1]):'';}
+function fmtDate(s){try{var d=new Date(s);return d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}catch(e){return s;}}
+var id=getId();
+if(!id){ document.getElementById('root').innerHTML='<div class="msg"><h2>No ticket number</h2><p>Please scan the QR code on your drop-off receipt.</p></div>'; }
+else {
+  fetch('/track/data?id='+encodeURIComponent(id)).then(function(r){return r.json();}).then(function(j){
+    if(!j||!j.ok){ document.getElementById('root').innerHTML='<div class="msg"><h2>Ticket not found</h2><p>Check the number on your receipt, or contact the shop.</p></div>'; return; }
+    render(j.ticket);
+  }).catch(function(){ document.getElementById('root').innerHTML='<div class="msg"><h2>Could not load</h2><p>Please try again in a moment.</p></div>'; });
+}
+function render(t){
+  var st=t.status||'received';
+  var curIdx=STAGES.map(function(s){return s.k;}).indexOf(st);
+  if(st==='cancelled') curIdx=-1;
+  var steps=STAGES.map(function(s,i){
+    var cls=i<curIdx?'done':(i===curIdx?'cur':'');
+    return '<div class="stp '+cls+'"><div class="dot">'+(i<curIdx?'✓':s.emoji)+'</div><div class="lbl">'+s.label+'</div></div>';
+  }).join('');
+  var col=(STATUS_COLOR[st]||'#eee|#333').split('|');
+  var bal=Number(t.balance||0);
+  var ready=(st==='ready');
+  var phone=(t.storePhone||'').replace(/[^0-9+]/g,'');
+  var html=''+
+   '<div class="card">'+
+    '<div class="hd"><div class="store">'+esc(t.storeName||'Repair Status')+'</div><div class="sub">Repair Tracking</div></div>'+
+    '<div class="body">'+
+      '<div class="status-box"><span class="badge" style="background:'+col[0]+';color:'+col[1]+';">'+(STATUS_LABEL[st]||st)+'</span></div>'+
+      (st!=='cancelled'?'<div class="steps">'+steps+'</div>':'')+
+      (ready?'<div class="ready-note">Your item is ready! Please visit us to collect it.</div>':'')+
+      '<div style="margin-top:16px;">'+
+        '<div class="row"><span class="k">Ticket #</span><span class="v tid">'+esc(t.id)+'</span></div>'+
+        '<div class="row"><span class="k">Device</span><span class="v">'+esc(t.device)+'</span></div>'+
+        '<div class="row"><span class="k">Dropped off</span><span class="v">'+esc(fmtDate(t.date))+'</span></div>'+
+        (t.estCost>0?'<div class="row"><span class="k">Estimated cost</span><span class="v">'+money(t.estCost)+'</span></div>':'')+
+        (t.deposit>0?'<div class="row"><span class="k">Deposit paid</span><span class="v">'+money(t.deposit)+'</span></div>':'')+
+        (bal>0?'<div class="row"><span class="k">Balance due</span><span class="v" style="color:#C62828;">'+money(bal)+'</span></div>':'')+
+      '</div>'+
+      (phone?'<a class="callbtn" href="tel:'+esc(phone)+'">📞 Call the shop</a>':'')+
+    '</div>'+
+    '<div class="ft">Last updated '+esc(fmtDate(t.updatedAt||t.date))+'</div>'+
+   '</div>';
+  document.getElementById('root').innerHTML=html;
+}
+</script></body></html>`;
+
 // ── Supabase ──────────────────────────────────────────────
 
 let sb = null, dbReady = false, dbError = null;
@@ -189,6 +284,16 @@ async function dbGet(key) {
 async function dbSet(key, value) {
   if (!sb||!dbReady) return false;
   try { const {error}=await sb.from('posdata').upsert({key,value,updated_at:new Date().toISOString()},{onConflict:'key'}); return !error; } catch(e) { return false; }
+}
+// Safe store identity for the public track page
+async function safeStoreName(){
+  try{ const s=await dbGet('storeInfo'); if(s&&s.name) return s.name;
+       const b=await dbGet('branding'); if(b&&b.name) return b.name; }catch(e){}
+  return 'Our Shop';
+}
+async function safeStorePhone(){
+  try{ const s=await dbGet('storeInfo'); if(s&&s.phone) return s.phone; }catch(e){}
+  return '';
 }
 
 // ── HTTP helpers ──────────────────────────────────────────
@@ -307,6 +412,42 @@ async function start() {
       cors(res);
       res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8'});
       return res.end(MANIFEST_JSON);
+    }
+
+    // ── PUBLIC repair tracking (no login) ──
+    // The QR on the drop-off ticket points here. Shows ONLY safe fields for
+    // one ticket looked up by its id, and nothing else in the database.
+    if (url.split('?')[0]==='/track/data' && method==='GET') {
+      cors(res);
+      try{
+        const q = require('url').parse(req.url, true).query;
+        const id = String(q.id||'').trim().toUpperCase();
+        if(!id){ return sendJ(res,400,{ok:false,error:'no id'}); }
+        const list = (await dbGet('dropoffs')) || [];
+        const t = list.find(x => x && String(x.id).toUpperCase()===id);
+        if(!t){ return sendJ(res,404,{ok:false,error:'not found'}); }
+        // Only expose safe, customer-facing fields
+        const price = Number(t.estCost||t.price||0);
+        const deposit = Number(t.deposit||0);
+        return sendJ(res,200,{ ok:true, ticket:{
+          id: t.id,
+          device: t.device||'',
+          status: t.status || (t.collected ? 'collected' : 'received'),
+          collected: !!t.collected,
+          date: t.date||'',
+          updatedAt: t.updatedAt||'',
+          estCost: price,
+          deposit: deposit,
+          balance: Math.max(0, price - deposit),
+          storeName: (await safeStoreName()),
+          storePhone: (await safeStorePhone())
+        }});
+      }catch(e){ return sendJ(res,500,{ok:false,error:'server error'}); }
+    }
+    if (url.split('?')[0]==='/track' && method==='GET') {
+      cors(res);
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+      return res.end(TRACK_HTML);
     }
 
     if (url==='/debug') {
