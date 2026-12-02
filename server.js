@@ -166,9 +166,14 @@ function render(t){
   var st=t.status||'received';
   var curIdx=STAGES.map(function(s){return s.k;}).indexOf(st);
   if(st==='cancelled') curIdx=-1;
+  var allDone=(st==='collected');  // final stage: every step is complete
   var steps=STAGES.map(function(s,i){
-    var cls=i<curIdx?'done':(i===curIdx?'cur':'');
-    return '<div class="stp '+cls+'"><div class="dot">'+(i<curIdx?'✓':s.emoji)+'</div><div class="lbl">'+s.label+'</div></div>';
+    var done=i<curIdx||allDone;
+    var cur=(i===curIdx&&!allDone);
+    var cls=done?'done':(cur?'cur':'');
+    // show a tick for any completed step (including the current one once done)
+    var inner=(done||(i===curIdx))?'✓':s.emoji;
+    return '<div class="stp '+cls+'"><div class="dot">'+inner+'</div><div class="lbl">'+s.label+'</div></div>';
   }).join('');
   var col=(STATUS_COLOR[st]||'#eee|#333').split('|');
   var bal=Number(t.balance||0);

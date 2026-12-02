@@ -670,6 +670,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
       <div class="cart-sheet-footer">
         <div class="cust-sel"><span>👤</span><select id="mob-cart-cust" onchange="syncCustSel('mob')" style="font-size:12px;padding:4px 6px;max-width:100%;"></select></div>
         <div class="crow"><input type="text" id="mob-cpn" placeholder="Coupon code…"><button onclick="applyCoupon('mob')">Apply</button></div>
+        <button id="redeem-btn-mob" data-act="redeem-points" style="display:none;width:100%;margin-top:6px;padding:9px;border:1.5px solid #F0E0A8;border-radius:10px;background:#FFF8E1;color:#B8860B;font-weight:700;font-size:13px;cursor:pointer;"></button>
         <div class="crow" style="gap:6px;">
           <button id="mob-disc-btn" data-act="open-disc" style="flex:1;padding:7px;font-size:12px;border:1px dashed var(--a);border-radius:var(--r);background:var(--al);color:var(--ad);cursor:pointer;font-family:inherit;font-weight:600;">🏷 Add Discount</button>
           <button id="mob-disc-clear-btn" data-act="clear-disc" style="display:none;padding:7px 10px;font-size:12px;border:1px solid var(--b);border-radius:var(--r);background:var(--bg);color:var(--d);cursor:pointer;font-family:inherit;">✕</button>
@@ -875,6 +876,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
           <div class="stitle" style="margin:0;">All customers</div>
           <span id="cust-count" style="font-size:11px;color:var(--t3);"></span>
         </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <button class="ord-btn" data-act="open-winback" style="background:#FFF3E0;color:#E65100;border-color:#F0D9A8;font-weight:700;">💔 We Miss You list</button>
+          <button class="ord-btn" data-act="open-topcust" style="background:#FFF8E1;color:#B8860B;border-color:#F0E0A8;font-weight:700;">⭐ Top customers</button>
+        </div>
         <div id="custlist"></div>
       </div>
     </div>
@@ -981,6 +986,20 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
           <div class="fr"><label>Receipt footer</label><textarea id="st-footer" placeholder="Thank you for your business. All quotations valid for 30 days."></textarea></div>
           <div class="fr"><label>Return policy (prints on receipt)</label><textarea id="st-returnpolicy" placeholder="Returns accepted within 3 days of purchase with receipt and original packaging."></textarea></div>
           <button class="sbtn" onclick="saveStoreInfo()">Save store info</button>
+        </div>
+        <div class="stitle" style="margin-top:18px;">⭐ Loyalty &amp; Retention</div>
+        <div class="card">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:14px;margin-bottom:12px;">
+            <input type="checkbox" id="ly-enabled" style="width:18px;height:18px;"> Enable loyalty points
+          </label>
+          <div class="fg">
+            <div class="fr"><label>Points earned per $1 spent</label><input type="number" id="ly-earn" min="0" step="0.1" placeholder="1" inputmode="decimal"></div>
+            <div class="fr"><label>Each point is worth ($)</label><input type="number" id="ly-value" min="0" step="0.001" placeholder="0.01" inputmode="decimal"></div>
+            <div class="fr"><label>Minimum points to redeem</label><input type="number" id="ly-min" min="0" step="1" placeholder="500" inputmode="numeric"></div>
+            <div class="fr"><label>"We miss you" after (days)</label><input type="number" id="ly-winback" min="1" step="1" placeholder="60" inputmode="numeric"></div>
+          </div>
+          <div style="font-size:11px;color:var(--t3);margin:8px 0 10px;line-height:1.5;">Example: 1 point per $1, worth $0.01 each → a customer who spends $5,000 earns 5,000 points = $50 off a future purchase.</div>
+          <button class="sbtn" onclick="saveLoyalty()">Save loyalty settings</button>
         </div>
       </div>
     </div>
@@ -1185,6 +1204,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <div class="cart-ft">
       <div class="cust-sel"><span>👤</span><select id="cart-cust" onchange="syncCustSel('desk')"></select></div>
       <div class="crow"><input type="text" id="cpn" placeholder="Coupon code…"><button onclick="applyCoupon('desk')">Apply</button></div>
+      <button id="redeem-btn-desk" data-act="redeem-points" style="display:none;width:100%;margin-top:6px;padding:9px;border:1.5px solid #F0E0A8;border-radius:10px;background:#FFF8E1;color:#B8860B;font-weight:700;font-size:13px;cursor:pointer;"></button>
       <div class="crow" style="gap:6px;">
         <button id="disc-btn" data-act="open-disc" style="flex:1;padding:7px;font-size:12px;border:1px dashed var(--a);border-radius:var(--r);background:var(--al);color:var(--ad);cursor:pointer;font-family:inherit;font-weight:600;">🏷 Add Discount</button>
         <button id="disc-clear-btn" data-act="clear-disc" style="display:none;padding:7px 10px;font-size:12px;border:1px solid var(--b);border-radius:var(--r);background:var(--bg);color:var(--d);cursor:pointer;font-family:inherit;">✕</button>
@@ -1283,7 +1303,9 @@ function setSrv(cls,txt){
 /* Fast partial save — writes the named collections to localStorage instantly
    and pushes ONLY those collections to the server (tiny payload).
    Use this for single-area changes (a product, a customer) instead of saveAll. */
+function syncLoyaltyToStore(){ STORE.loyalty={enabled:LOYALTY.enabled,earnRate:LOYALTY.earnRate,redeemValue:LOYALTY.redeemValue,minRedeem:LOYALTY.minRedeem}; STORE.winbackDays=WINBACK_DAYS; }
 function savePatch(keys){
+  try{syncLoyaltyToStore();}catch(e){}
   var _now=Date.now();
   _lastSaveTime=_now;
   _saving=true;
@@ -1327,6 +1349,7 @@ async function _pushPatch(payload,_now){
 }
 
 function saveAll(){
+  try{syncLoyaltyToStore();}catch(e){}
   /* INSTANT: write to localStorage synchronously first so the UI never waits */
   var _now=Date.now();
   _lastSaveTime=_now;        /* claim this timestamp immediately so sync won't overwrite */
@@ -1403,7 +1426,7 @@ async function loadAll(){
       if(Array.isArray(r.quotations))  QUOTES=[...r.quotations];
       if(r.branding)  BRAND=Object.assign({},BRAND,r.branding);
       if(r.vat)       VAT=Object.assign({},VAT,r.vat);
-      if(r.storeInfo) STORE=Object.assign({},STORE,r.storeInfo);
+      if(r.storeInfo){ STORE=Object.assign({},STORE,r.storeInfo); if(STORE.loyalty)LOYALTY=Object.assign({},LOYALTY,STORE.loyalty);if(STORE.winbackDays)WINBACK_DAYS=STORE.winbackDays; }
       if(r.meta){nid=r.meta.nid||nid;txn=r.meta.txn||txn;qn=r.meta.qn||qn;}
     if(r.coupons&&typeof r.coupons==='object') COUPONS=Object.assign({},COUPONS,r.coupons);
     if(Array.isArray(r.orders)) ORDERS=[...r.orders];
@@ -1421,7 +1444,7 @@ async function loadAll(){
     const c=localStorage.getItem('sp_c');if(c)CUSTS=JSON.parse(c);
     const b=localStorage.getItem('sp_b');if(b)BRAND=Object.assign({},BRAND,JSON.parse(b));
     const v=localStorage.getItem('sp_v');if(v)VAT=Object.assign({},VAT,JSON.parse(v));
-    const si=localStorage.getItem('sp_si');if(si)STORE=Object.assign({},STORE,JSON.parse(si));
+    const si=localStorage.getItem('sp_si');if(si){STORE=Object.assign({},STORE,JSON.parse(si)); if(STORE.loyalty)LOYALTY=Object.assign({},LOYALTY,STORE.loyalty);if(STORE.winbackDays)WINBACK_DAYS=STORE.winbackDays; }
     const cats=localStorage.getItem('sp_cats');if(cats)CATS=JSON.parse(cats);
     const q=localStorage.getItem('sp_q');if(q)QUOTES=JSON.parse(q);
     const m=localStorage.getItem('sp_m');if(m){const md=JSON.parse(m);nid=md.nid||nid;txn=md.txn||txn;qn=md.qn||qn;}
@@ -1444,7 +1467,7 @@ function loadLocal(){
     const c=localStorage.getItem('sp_c');if(c)CUSTS=JSON.parse(c);
     const b=localStorage.getItem('sp_b');if(b)BRAND=Object.assign({},BRAND,JSON.parse(b));
     const v=localStorage.getItem('sp_v');if(v)VAT=Object.assign({},VAT,JSON.parse(v));
-    const si=localStorage.getItem('sp_si');if(si)STORE=Object.assign({},STORE,JSON.parse(si));
+    const si=localStorage.getItem('sp_si');if(si){STORE=Object.assign({},STORE,JSON.parse(si)); if(STORE.loyalty)LOYALTY=Object.assign({},LOYALTY,STORE.loyalty);if(STORE.winbackDays)WINBACK_DAYS=STORE.winbackDays; }
     const cats=localStorage.getItem('sp_cats');if(cats)CATS=JSON.parse(cats);
     const q=localStorage.getItem('sp_q');if(q)QUOTES=JSON.parse(q);
     const m=localStorage.getItem('sp_m');if(m){const md=JSON.parse(m);nid=md.nid||nid;txn=md.txn||txn;qn=md.qn||qn;}
@@ -1473,6 +1496,9 @@ let TXS=[],QUOTES=[];
 let VAT={rate:15,label:'VAT',mode:'exclusive'};
 let STORE={name:'TechGeek Auto Paint & Electronic',address:'',phone:'',email:'',reg:'',footer:'Thank you for your business. All quotations valid for 30 days.',returnPolicy:''};
 let BRAND={name:'TechGeek Auto Paint & Electronic',letter:'T',sub:'',color:'#1D9E75',radius:8,size:30};
+/* Loyalty points config: earn earnRate points per $1; redeem redeemValue $ per point */
+let LOYALTY={enabled:true, earnRate:1, redeemValue:0.01, minRedeem:500};
+let WINBACK_DAYS=60;  /* customers inactive this many days show in "We miss you" */
 let CART={},ACAT='All',SQ='',COUPON=null,ESEL='📦',PAYM='cash';
 let PARKED=[];   /* held/parked sales */
 let ITEM_DISC={};
@@ -1837,7 +1863,7 @@ function addCart(id){
   if(isMobile())openCartDrawer();
 }
 function upQ(id,d){CART[id]=(CART[id]||0)+d;if(CART[id]<=0)delete CART[id];renderCart();renderGrid();updCartBadge();updateDiscButtons();}
-function clearCart(){CART={};COUPON=null;MANUAL_DISC=null;ITEM_DISC={};document.getElementById('cpn').value='';document.getElementById('cart-cust').value='';document.getElementById('mob-cpn').value='';document.getElementById('mob-cart-cust').value='';renderCart();renderGrid();updCartBadge();}
+function clearCart(){CART={};COUPON=null;MANUAL_DISC=null;ITEM_DISC={};PENDING_REDEEM=0;document.getElementById('cpn').value='';document.getElementById('cart-cust').value='';document.getElementById('mob-cpn').value='';document.getElementById('mob-cart-cust').value='';renderCart();renderGrid();updCartBadge();}
 
 function renderCart(){
   const ids=Object.keys(CART);
@@ -1945,6 +1971,49 @@ function attachSwipe(){
   });
 }
 
+
+var PENDING_REDEEM=0;  /* points to deduct from the customer when this sale completes */
+function cartCustId(){
+  var v=(document.getElementById('cart-cust')||{}).value || (document.getElementById('mob-cart-cust')||{}).value || '';
+  return v||'';
+}
+function updRedeemBtn(){
+  var btns=[document.getElementById('redeem-btn-desk'),document.getElementById('redeem-btn-mob')];
+  var cid=cartCustId();
+  var cu=cid?CUSTS.find(function(c){return c.id===cid;}):null;
+  var show=false, label='';
+  if(LOYALTY.enabled && cu && (cu.points||0)>=(LOYALTY.minRedeem||0) && (cu.points||0)>0){
+    if(MANUAL_DISC && MANUAL_DISC.loyalty){
+      label='✓ '+PENDING_REDEEM+' pts redeemed (−$'+(PENDING_REDEEM*(LOYALTY.redeemValue||0)).toFixed(2)+') · tap to remove';
+    } else {
+      var worth=((cu.points||0)*(LOYALTY.redeemValue||0));
+      label='⭐ Redeem '+(cu.points||0)+' pts for $'+worth.toFixed(2)+' off';
+    }
+    show=true;
+  }
+  btns.forEach(function(b){ if(b){ b.style.display=show?'block':'none'; b.textContent=label; } });
+}
+function redeemPoints(){
+  var cid=cartCustId();
+  var cu=cid?CUSTS.find(function(c){return c.id===cid;}):null;
+  if(!cu){ toast('Select a customer first'); return; }
+  // toggle off if already applied
+  if(MANUAL_DISC && MANUAL_DISC.loyalty){
+    MANUAL_DISC=null; PENDING_REDEEM=0; renderCart(); updRedeemBtn(); toast('Points redemption removed'); return;
+  }
+  if((cu.points||0)<(LOYALTY.minRedeem||0)){ toast('Needs at least '+(LOYALTY.minRedeem||0)+' points'); return; }
+  var tots=getTots();
+  var worth=+((cu.points||0)*(LOYALTY.redeemValue||0)).toFixed(2);
+  // don't let the discount exceed the subtotal
+  var applied=Math.min(worth, tots.sub);
+  var ptsUsed=(LOYALTY.redeemValue>0)?Math.ceil(applied/LOYALTY.redeemValue):(cu.points||0);
+  ptsUsed=Math.min(ptsUsed, cu.points||0);
+  PENDING_REDEEM=ptsUsed;
+  COUPON=null;
+  MANUAL_DISC={type:'fixed', val:applied, label:'⭐ Points ('+ptsUsed+')', loyalty:true};
+  renderCart(); updRedeemBtn();
+  toast('Redeemed '+ptsUsed+' pts → $'+applied.toFixed(2)+' off');
+}
 function getTots(){
   let sub=0,taxableSub=0,exemptSub=0,itemDiscTotal=0;
   Object.keys(CART).forEach(id=>{
@@ -1973,6 +2042,7 @@ function getTots(){
 }
 
 function updTot(){
+  try{updRedeemBtn();}catch(e){}
   const{sub,disc,tax,grand}=getTots();
   // Desktop
   const setD=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
@@ -1996,6 +2066,10 @@ function syncCustSel(src){
   const val=document.getElementById(src==='mob'?'mob-cart-cust':'cart-cust').value;
   var _cs=document.getElementById('cart-cust');if(_cs)_cs.value=val;
   var _mcs=document.getElementById('mob-cart-cust');if(_mcs)_mcs.value=val;
+  /* changing customer cancels any points redemption and refreshes the button */
+  if(MANUAL_DISC&&MANUAL_DISC.loyalty){MANUAL_DISC=null;PENDING_REDEEM=0;}
+  try{renderCart();}catch(e){}
+  try{updRedeemBtn();}catch(e){}
 }
 
 function applyCoupon(src){
@@ -2244,7 +2318,14 @@ async function doPay(total,tip){
     var p=PRODS.find(function(x){return x.id===it.id;});
     if(p) p.stock=Math.max(0, (p.stock||0) - it.qty);
   });
-  if(custId){const cu=CUSTS.find(c=>c.id===custId);if(cu){cu.spent+=grand;cu.visits++;}}
+  if(custId){const cu=CUSTS.find(c=>c.id===custId);if(cu){
+    cu.spent+=grand;cu.visits++;cu.lastVisit=new Date().toISOString();
+    /* Deduct any points redeemed in this sale first */
+    if(LOYALTY.enabled && PENDING_REDEEM>0){ cu.points=Math.max(0,(cu.points||0)-PENDING_REDEEM); }
+    /* Award loyalty points: earnRate points per $1 spent (default 1) */
+    if(LOYALTY.enabled){ cu.points=(cu.points||0)+Math.floor(grand*(LOYALTY.earnRate||1)); }
+    cu.updatedAt=new Date().toISOString();
+  }}
   /* Append this sale individually (concurrency-safe) so it's never lost,
      then saveAll (server merges) for products/customers/meta */
   savePatch(['transactions','products','customers']);  /* instant + tiny payload */
@@ -2529,7 +2610,7 @@ function doRefund(tx){
       /* Update customer spend */
       if(tx.customerId){
         var cu=CUSTS.find(function(c){return c.id===tx.customerId;});
-        if(cu){cu.spent=Math.max(0,cu.spent-tx.total);cu.visits=Math.max(0,cu.visits-1);}
+        if(cu){cu.spent=Math.max(0,cu.spent-tx.total);cu.visits=Math.max(0,cu.visits-1);if(LOYALTY.enabled){cu.points=Math.max(0,(cu.points||0)-Math.floor(tx.total*(LOYALTY.earnRate||1)));}cu.updatedAt=new Date().toISOString();}
       }
       saveAll();
       renderGrid();renderPtbl();renderTx();renderLSBanner();renderDropoffs();
@@ -2843,13 +2924,84 @@ async function deleteQuote(qid){
 }
 
 /* ════════ CUSTOMERS ════════ */
+
+/* ════════ LOYALTY & WIN-BACK ════════ */
+function daysSince(iso){
+  if(!iso) return null;
+  var d=new Date(iso); if(isNaN(d)) return null;
+  return Math.floor((Date.now()-d.getTime())/86400000);
+}
+function openWinback(){
+  var days=WINBACK_DAYS||60;
+  var list=CUSTS.filter(function(c){
+    var ds=daysSince(c.lastVisit);
+    return c.phone && c.visits>0 && ds!==null && ds>=days;
+  }).sort(function(a,b){ return (daysSince(b.lastVisit)||0)-(daysSince(a.lastVisit)||0); });
+  var rows=list.map(function(c){
+    var ds=daysSince(c.lastVisit);
+    return '<div class="card" style="margin-bottom:8px;padding:11px 13px;display:flex;justify-content:space-between;align-items:center;gap:10px;">'+
+      '<div style="min-width:0;"><div style="font-weight:700;font-size:14px;">'+H(c.name)+'</div>'+
+        '<div style="font-size:11px;color:var(--t3);">📞 '+H(c.phone||'')+' · last seen '+ds+' days ago · $'+(c.spent||0).toFixed(2)+' lifetime</div></div>'+
+      '<button class="ord-btn" style="background:#25D366;color:#fff;border-color:#25D366;white-space:nowrap;" data-winback-wa="'+c.id+'">💬 Invite back</button>'+
+    '</div>';
+  }).join('');
+  openModal(
+    '<h3>💔 We Miss You</h3>'+
+    '<div style="font-size:12px;color:var(--t2);margin-bottom:12px;">Customers who haven\'t visited in '+days+'+ days. Send them a friendly message to bring them back.</div>'+
+    (list.length?'<div style="max-height:360px;overflow-y:auto;">'+rows+'</div>':'<div style="text-align:center;color:var(--t3);padding:30px;font-size:13px;">🎉 No inactive customers — everyone\'s been in recently!</div>')+
+    '<div class="mbs"><button id="wb-cl" class="ok">Close</button></div>'
+  );
+  document.getElementById('wb-cl').addEventListener('click',closeModal);
+}
+function winbackWhatsApp(id){
+  var c=CUSTS.find(function(x){return x.id===id;});
+  if(!c||!c.phone) return;
+  var L=[];
+  L.push('Hi *'+c.name+'*! 👋');
+  L.push('');
+  L.push('We haven\'t seen you at *'+(BRAND.name||STORE.name)+'* in a while and wanted to check in. 😊');
+  L.push('');
+  if(LOYALTY.enabled && (c.points||0)>0){
+    L.push('⭐ You have *'+(c.points||0)+' loyalty points* waiting for you!');
+    L.push('');
+  }
+  L.push('Come visit us for automotive paint, electronics & repairs — and enjoy *5% off* as a returning customer. 🎁');
+  L.push('');
+  if(STORE.address) L.push('📍 '+STORE.address);
+  if(STORE.phone) L.push('📞 '+STORE.phone);
+  L.push('');
+  L.push('Hope to see you soon! 💚');
+  openWA(waPhone(c.phone), L.join('\n'));
+}
+function openTopCustomers(){
+  var list=CUSTS.filter(function(c){return (c.spent||0)>0;})
+    .sort(function(a,b){return (b.spent||0)-(a.spent||0);}).slice(0,20);
+  var rows=list.map(function(c,i){
+    var medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.';
+    return '<div class="card" style="margin-bottom:7px;padding:10px 13px;display:flex;justify-content:space-between;align-items:center;gap:10px;">'+
+      '<div style="min-width:0;"><div style="font-weight:700;font-size:14px;">'+medal+' '+H(c.name)+'</div>'+
+        '<div style="font-size:11px;color:var(--t3);">'+(c.visits||0)+' visits'+(LOYALTY.enabled?' · ⭐ '+(c.points||0)+' pts':'')+'</div></div>'+
+      '<div style="font-weight:800;color:var(--a);font-size:15px;white-space:nowrap;">$'+(c.spent||0).toFixed(2)+'</div>'+
+    '</div>';
+  }).join('');
+  openModal(
+    '<h3>⭐ Top Customers</h3>'+
+    '<div style="font-size:12px;color:var(--t2);margin-bottom:12px;">Your best customers by lifetime spend. Look after them!</div>'+
+    (list.length?'<div style="max-height:380px;overflow-y:auto;">'+rows+'</div>':'<div style="text-align:center;color:var(--t3);padding:30px;font-size:13px;">No sales recorded yet.</div>')+
+    '<div class="mbs"><button id="tc-cl" class="ok">Close</button></div>'
+  );
+  document.getElementById('tc-cl').addEventListener('click',closeModal);
+}
+
 function renderCusts(){
   const el=document.getElementById('custlist');
   var _cc=document.getElementById('cust-count');if(_cc)_cc.textContent=CUSTS.length+' customers';
   if(!CUSTS.length){el.innerHTML='<div style="text-align:center;color:var(--t3);padding:28px;font-size:13px;">No customers yet</div>';return;}
   el.innerHTML=CUSTS.map(c=>{
     const i=H(c.name.split(' ').map(x=>x[0]).join(''));
-    return`<div class="ccard"><div class="av">${i}</div><div class="ci"><div class="cn">${H(c.name)}${c.company?` <span style="font-size:11px;color:var(--t3);">· ${H(c.company)}</span>`:''}</div><div class="cm">${H([c.phone,c.email].filter(Boolean).join(' · '))}</div><div class="cm">${c.visits} visits · $${c.spent.toFixed(2)}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;"><span style="font-size:13px;font-weight:600;color:var(--a);">$${c.spent.toFixed(2)}</span><div style="display:flex;gap:3px;"><button class="icon-btn edit" data-cid="${c.id}" data-act="edit-cust">✏️</button><button class="icon-btn del" data-cid="${c.id}" data-act="del-cust">🗑</button></div></div></div>`;
+    var _pts=(c.points||0);
+    var _ptsHtml=LOYALTY.enabled?`<span style="font-size:11px;font-weight:700;color:#B8860B;background:#FFF8E1;padding:1px 7px;border-radius:9px;">⭐ ${_pts} pts</span>`:'';
+    return`<div class="ccard"><div class="av">${i}</div><div class="ci"><div class="cn">${H(c.name)}${c.company?` <span style="font-size:11px;color:var(--t3);">· ${H(c.company)}</span>`:''}</div><div class="cm">${H([c.phone,c.email].filter(Boolean).join(' · '))}</div><div class="cm">${c.visits} visits · $${c.spent.toFixed(2)} ${_ptsHtml}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;"><span style="font-size:13px;font-weight:600;color:var(--a);">$${c.spent.toFixed(2)}</span><div style="display:flex;gap:3px;"><button class="icon-btn edit" data-cid="${c.id}" data-act="edit-cust">✏️</button><button class="icon-btn del" data-cid="${c.id}" data-act="del-cust">🗑</button></div></div></div>`;
   }).join('');
   updCustDropdown();
 }
@@ -3445,6 +3597,22 @@ function initStoreInfo(){
   var _rp=document.getElementById('st-returnpolicy');if(_rp)_rp.value=STORE.returnPolicy||'';
   var _cc=document.getElementById('st-cc');if(_cc)_cc.value=STORE.countryCode||'592';
   var _ad=document.getElementById('st-autodrawer');if(_ad)_ad.checked=!!STORE.autoDrawer;
+  var _le=document.getElementById('ly-enabled');if(_le)_le.checked=!!LOYALTY.enabled;
+  var _ler=document.getElementById('ly-earn');if(_ler)_ler.value=(LOYALTY.earnRate!=null?LOYALTY.earnRate:1);
+  var _lv=document.getElementById('ly-value');if(_lv)_lv.value=(LOYALTY.redeemValue!=null?LOYALTY.redeemValue:0.01);
+  var _lm=document.getElementById('ly-min');if(_lm)_lm.value=(LOYALTY.minRedeem!=null?LOYALTY.minRedeem:500);
+  var _lw=document.getElementById('ly-winback');if(_lw)_lw.value=(WINBACK_DAYS||60);
+}
+async function saveLoyalty(){
+  try{
+    var _le=document.getElementById('ly-enabled');if(_le)LOYALTY.enabled=_le.checked;
+    var _ler=document.getElementById('ly-earn');if(_ler)LOYALTY.earnRate=Math.max(0,parseFloat(_ler.value)||1);
+    var _lv=document.getElementById('ly-value');if(_lv)LOYALTY.redeemValue=Math.max(0,parseFloat(_lv.value)||0.01);
+    var _lm=document.getElementById('ly-min');if(_lm)LOYALTY.minRedeem=Math.max(0,parseInt(_lm.value)||0);
+    var _lw=document.getElementById('ly-winback');if(_lw)WINBACK_DAYS=Math.max(1,parseInt(_lw.value)||60);
+    syncLoyaltyToStore();
+    await saveAll();renderCusts();toast('Loyalty settings saved ✓');
+  }catch(_e){}
 }
 async function saveStoreInfo(){
   try{
@@ -6174,6 +6342,8 @@ document.addEventListener('click',function(e){
   if(doSetSt){var parts=doSetSt.getAttribute('data-do-setstatus').split('|');setDropoffStatus(parts[0],parts[1]);closeModal();return;}
   var doCost=e.target.closest('[data-do-cost]');
   if(doCost){openDropoffCost(doCost.getAttribute('data-do-cost'));return;}
+  var wbWa=e.target.closest('[data-winback-wa]');
+  if(wbWa){winbackWhatsApp(wbWa.getAttribute('data-winback-wa'));return;}
   var btn=e.target.closest('[data-act]');
   if(!btn)return;
   var act=btn.getAttribute('data-act');
@@ -6251,6 +6421,9 @@ document.addEventListener('click',function(e){
   if(act==='open-add-layaway'){openAddLayawayModal();return;}
   if(act==='open-add-walkin'){openAddWalkinModal();return;}
   if(act==='open-dropoff'){openDropoffModal();return;}
+  if(act==='redeem-points'){redeemPoints();return;}
+  if(act==='open-winback'){openWinback();return;}
+  if(act==='open-topcust'){openTopCustomers();return;}
   if(act==='apply-disc-code'){
     var inp=document.getElementById('disc-apply-inp');
     var code=inp?inp.value.trim().toUpperCase():'';
