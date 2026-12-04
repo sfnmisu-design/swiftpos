@@ -5366,6 +5366,80 @@ function dropoffTicketHTML(d, copyLabel){
   return L.join('\n');
 }
 
+
+/* ════════ CUSTOM ORDER TICKET (with QR) ════════ */
+function orderTicketHTML(w, copyLabel){
+  var dt=new Date(w.createdAt||w.date||Date.now());
+  var W=32;
+  function ctr(s){ s=String(s); var pad=Math.max(0,Math.floor((W-s.length)/2)); return ' '.repeat(pad)+s; }
+  function line(ch){ return (ch||'=').repeat(W); }
+  function wrap(label,text){
+    text=String(text||''); var out=label+text;
+    if(out.length<=W) return [out];
+    var rows=[]; var cur=label;
+    text.split(/\s+/).forEach(function(x){ if((cur+x).length>W){rows.push(cur);cur='  '+x+' ';} else cur+=x+' '; });
+    if(cur.trim()) rows.push(cur.replace(/\s+$/,''));
+    return rows;
+  }
+  var st=(WK_STATUS[w.status]||WK_STATUS.requested);
+  var bal=Math.max(0,(w.price||0)-(w.deposit||0));
+  var L=[];
+  L.push(ctr((BRAND.name||'TechGeek').toUpperCase()));
+  if(BRAND.sub) L.push(ctr(BRAND.sub));
+  if(STORE.phone) L.push(ctr('Tel: '+STORE.phone));
+  L.push(line('='));
+  L.push(ctr('CUSTOM ORDER TICKET'));
+  L.push(ctr('['+copyLabel+']'));
+  L.push(line('='));
+  L.push('Order #: '+w.id);
+  L.push('Date:    '+dt.toLocaleDateString()+' '+dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  L.push('Status:  '+st.label);
+  L.push(line('-'));
+  wrap('Customer: ',w.customerName||'').forEach(function(r){L.push(r);});
+  if(w.phone) L.push('Phone:    '+w.phone);
+  L.push(line('-'));
+  L.push('ITEM REQUESTED:');
+  wrap('  ',w.description||'').forEach(function(r){L.push(r);});
+  if(w.readyBy){ L.push('Promised: '+new Date(w.readyBy).toLocaleDateString()); }
+  L.push(line('-'));
+  L.push('Price:        $'+(w.price||0).toFixed(2));
+  L.push('Deposit paid: $'+(w.deposit||0).toFixed(2));
+  L.push('Balance due:  $'+bal.toFixed(2));
+  L.push(line('='));
+  L.push(ctr('Keep this ticket safe.'));
+  L.push(ctr('Required for collection.'));
+  if(STORE.returnPolicy){ L.push(''); wrap('',STORE.returnPolicy).forEach(function(r){L.push(ctr(r));}); }
+  return L.join('\n');
+}
+function printOrderTicket(id){
+  var w=WALKINS.find(function(x){return x.id===id;});
+  if(!w) return;
+  var preStyle="font-family:'Courier New',monospace;font-size:12px;font-weight:700;color:#000;line-height:1.35;white-space:pre-wrap;margin:0;";
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+  var qsvg=(typeof qrSvg==='function')?qrSvg(trackUrl(w.id), 4):'';
+  function qrBlock(){
+    if(!qsvg) return '';
+    return '<div style="text-align:center;margin:10px 0 4px;">'+
+      '<div style="font-size:11px;font-weight:700;margin-bottom:4px;">SCAN TO TRACK YOUR ORDER</div>'+
+      '<div style="display:inline-block;">'+qsvg+'</div>'+
+    '</div>';
+  }
+  function copyHTML(label){
+    return '<pre style="'+preStyle+'">'+esc(orderTicketHTML(w,label))+'</pre>'+qrBlock();
+  }
+  var cut='<pre style="'+preStyle+'">\n- - - - - - - - - - - - - - - -\n     ✂  cut here\n- - - - - - - - - - - - - - - -\n</pre>';
+  var pra=document.getElementById('pra');
+  if(pra){
+    pra.innerHTML='<div style="max-width:340px;margin:0 auto;">'+
+      copyHTML('SHOP COPY')+
+      '<div style="height:16px;"></div>'+cut+'<div style="height:16px;"></div>'+
+      copyHTML('CUSTOMER COPY')+
+      '<div style="height:40px;"></div>'+
+    '</div>';
+    setTimeout(function(){window.print();},120);
+  }
+}
+
 function printDropoffTicket(id){
   var d=DROPOFFS.find(function(x){return x.id===id;});
   if(!d) return;
@@ -5533,6 +5607,7 @@ function renderWalkin(){
         '<button class="ord-btn" data-wk-note="'+w.id+'">📝 Notes'+(noteCount?' ('+noteCount+')':'')+'</button>'+
         '<button class="ord-btn" data-wk-hist="'+w.id+'">🕐 Payments</button>'+
         '<button class="ord-btn" data-wk-edit="'+w.id+'">✏️ Edit</button>'+
+        '<button class="ord-btn" data-wk-print="'+w.id+'">🖨 Ticket</button>'+
         '<button class="ord-btn" data-wk-wa="'+w.id+'">💬 WhatsApp</button>'+
         (w.status==='ready'&&balance>0?'<button class="ord-btn" style="background:#2E7D32;color:#fff;border-color:#2E7D32;" data-wk-collect="'+w.id+'">💵 Collect &amp; Complete</button>':'')+
         (w.status==='ready'&&balance<=0?'<button class="ord-btn" style="background:#2E7D32;color:#fff;border-color:#2E7D32;" data-wk-collect="'+w.id+'">🚀 Mark Collected</button>':'')+
@@ -6266,6 +6341,8 @@ document.addEventListener('click',function(e){
   if(wkNote){openWalkinNotes(wkNote.getAttribute('data-wk-note'));return;}
   var wkEdit=e.target.closest('[data-wk-edit]');
   if(wkEdit){openAddWalkinModal(wkEdit.getAttribute('data-wk-edit'));return;}
+  var wkPrint=e.target.closest('[data-wk-print]');
+  if(wkPrint){printOrderTicket(wkPrint.getAttribute('data-wk-print'));return;}
   var wkWa=e.target.closest('[data-wk-wa]');
   if(wkWa){whatsAppWalkin(wkWa.getAttribute('data-wk-wa'));return;}
   var wkCollect=e.target.closest('[data-wk-collect]');

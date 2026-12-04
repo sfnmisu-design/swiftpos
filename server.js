@@ -144,6 +144,14 @@ var STAGES=[
 ];
 var STATUS_LABEL={received:'📥 Received',diagnosing:'🔍 Being Checked',repairing:'🔧 Being Repaired',ready:'✅ Ready for Pickup',collected:'🎉 Collected',cancelled:'❌ Cancelled'};
 var STATUS_COLOR={received:'#FFF3E0|#E65100',diagnosing:'#E3F2FD|#1565C0',repairing:'#F3E5F5|#6A1B9A',ready:'#E8F5E9|#2E7D32',collected:'#ECEFF1|#546E7A',cancelled:'#FCEBEB|#C62828'};
+var ORDER_STAGES=[
+  {k:'requested',label:'Requested',emoji:'1'},
+  {k:'ordered',label:'Ordered',emoji:'2'},
+  {k:'ready',label:'Ready',emoji:'3'},
+  {k:'collected',label:'Collected',emoji:'4'}
+];
+var ORDER_LABEL={requested:'📝 Order Received',ordered:'📦 On the Way',ready:'✅ Ready for Pickup',collected:'🎉 Collected',cancelled:'❌ Cancelled'};
+var ORDER_COLOR={requested:'#FFF3E0|#E65100',ordered:'#E3F2FD|#1565C0',ready:'#E8F5E9|#2E7D32',collected:'#ECEFF1|#546E7A',cancelled:'#FCEBEB|#C62828'};
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function money(n){return '$'+Number(n||0).toFixed(2);}
 function getId(){var m=location.search.match(/[?&]id=([^&]+)/);return m?decodeURIComponent(m[1]):'';}
@@ -163,11 +171,15 @@ loadStatus();
 setInterval(loadStatus, 20000);
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') loadStatus(); });
 function render(t){
-  var st=t.status||'received';
-  var curIdx=STAGES.map(function(s){return s.k;}).indexOf(st);
+  var isOrder=(t.kind==='order');
+  var STG=isOrder?ORDER_STAGES:STAGES;
+  var LBL=isOrder?ORDER_LABEL:STATUS_LABEL;
+  var CLR=isOrder?ORDER_COLOR:STATUS_COLOR;
+  var st=t.status||(isOrder?'requested':'received');
+  var curIdx=STG.map(function(s){return s.k;}).indexOf(st);
   if(st==='cancelled') curIdx=-1;
   var allDone=(st==='collected');  // final stage: every step is complete
-  var steps=STAGES.map(function(s,i){
+  var steps=STG.map(function(s,i){
     var done=i<curIdx||allDone;
     var cur=(i===curIdx&&!allDone);
     var cls=done?'done':(cur?'cur':'');
@@ -175,22 +187,22 @@ function render(t){
     var inner=(done||(i===curIdx))?'✓':s.emoji;
     return '<div class="stp '+cls+'"><div class="dot">'+inner+'</div><div class="lbl">'+s.label+'</div></div>';
   }).join('');
-  var col=(STATUS_COLOR[st]||'#eee|#333').split('|');
+  var col=(CLR[st]||'#eee|#333').split('|');
   var bal=Number(t.balance||0);
   var ready=(st==='ready');
   var phone=(t.storePhone||'').replace(/[^0-9+]/g,'');
   var html=''+
    '<div class="card">'+
-    '<div class="hd"><div class="store">'+esc(t.storeName||'Repair Status')+'</div><div class="sub">Repair Tracking</div></div>'+
+    '<div class="hd"><div class="store">'+esc(t.storeName||'Order Status')+'</div><div class="sub">'+(isOrder?'Order Tracking':'Repair Tracking')+'</div></div>'+
     '<div class="body">'+
-      '<div class="status-box"><span class="badge" style="background:'+col[0]+';color:'+col[1]+';">'+(STATUS_LABEL[st]||st)+'</span></div>'+
+      '<div class="status-box"><span class="badge" style="background:'+col[0]+';color:'+col[1]+';">'+(LBL[st]||st)+'</span></div>'+
       (st!=='cancelled'?'<div class="steps">'+steps+'</div>':'')+
-      (ready?'<div class="ready-note">Your item is ready! Please visit us to collect it.</div>':'')+
+      (ready?'<div class="ready-note">Your '+(isOrder?'order':'item')+' is ready! Please visit us to collect it.</div>':'')+
       '<div style="margin-top:16px;">'+
         '<div class="row"><span class="k">Ticket #</span><span class="v tid">'+esc(t.id)+'</span></div>'+
-        '<div class="row"><span class="k">Device</span><span class="v">'+esc(t.device)+'</span></div>'+
-        '<div class="row"><span class="k">Dropped off</span><span class="v">'+esc(fmtDate(t.date))+'</span></div>'+
-        (t.estCost>0?'<div class="row"><span class="k">Estimated cost</span><span class="v">'+money(t.estCost)+'</span></div>':'')+
+        '<div class="row"><span class="k">'+(isOrder?'Item':'Device')+'</span><span class="v">'+esc(t.device)+'</span></div>'+
+        '<div class="row"><span class="k">'+(isOrder?'Order date':'Dropped off')+'</span><span class="v">'+esc(fmtDate(t.date))+'</span></div>'+
+        (t.estCost>0?'<div class="row"><span class="k">'+(isOrder?'Price':'Estimated cost')+'</span><span class="v">'+money(t.estCost)+'</span></div>':'')+
         (t.deposit>0?'<div class="row"><span class="k">Deposit paid</span><span class="v">'+money(t.deposit)+'</span></div>':'')+
         (bal>0?'<div class="row"><span class="k">Balance due</span><span class="v" style="color:#C62828;">'+money(bal)+'</span></div>':'')+
       '</div>'+
@@ -435,18 +447,36 @@ async function start() {
         const q = require('url').parse(req.url, true).query;
         const id = String(q.id||'').trim().toUpperCase();
         if(!id){ return sendJ(res,400,{ok:false,error:'no id'}); }
-        const list = (await dbGet('dropoffs')) || [];
-        const t = list.find(x => x && String(x.id).toUpperCase()===id);
+        // Look up in repairs (dropoffs) first, then custom orders (walkins)
+        let t = null, kind = 'repair';
+        const drops = (await dbGet('dropoffs')) || [];
+        t = drops.find(x => x && String(x.id).toUpperCase()===id);
+        if(!t){
+          const orders = (await dbGet('walkins')) || [];
+          const o = orders.find(x => x && String(x.id).toUpperCase()===id);
+          if(o){ t = o; kind = 'order'; }
+        }
         if(!t){ return sendJ(res,404,{ok:false,error:'not found'}); }
-        // Only expose safe, customer-facing fields
         const price = Number(t.estCost||t.price||0);
         const deposit = Number(t.deposit||0);
+        // Normalise status/item label depending on which kind it is
+        let status, itemLabel, collected;
+        if(kind==='order'){
+          status = t.status || 'requested';
+          collected = (status==='collected');
+          itemLabel = t.description || t.device || '';
+        } else {
+          status = t.status || (t.collected ? 'collected' : 'received');
+          collected = !!t.collected;
+          itemLabel = t.device || '';
+        }
         const payload = { ok:true, ticket:{
           id: t.id,
-          device: t.device||'',
-          status: t.status || (t.collected ? 'collected' : 'received'),
-          collected: !!t.collected,
-          date: t.date||'',
+          kind: kind,
+          device: itemLabel,
+          status: status,
+          collected: collected,
+          date: t.date || t.createdAt || '',
           updatedAt: t.updatedAt||'',
           estCost: price,
           deposit: deposit,
