@@ -628,8 +628,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
   </div>
   <div class="lg-card" style="position:relative;width:100%;max-width:340px;background:#fff;border-radius:22px;padding:30px 24px;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center;">
     <div class="lg-logo" style="position:relative;width:74px;height:74px;margin:0 auto 14px;border-radius:20px;background:linear-gradient(135deg,#22B083,#0F6E56);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#fff;letter-spacing:-1px;overflow:hidden;">TG<span class="lg-shine"></span></div>
-    <div class="lg-fade lg-d1" style="font-size:19px;font-weight:800;color:#1a1a1a;">SwiftPOS</div>
-    <div class="lg-fade lg-d2" style="font-size:12px;color:#888;margin-bottom:20px;">TechGeek Automotive Paint &amp; Electronic</div>
+    <div class="lg-fade lg-d1" id="lg-title" style="font-size:18px;font-weight:800;color:#1a1a1a;line-height:1.2;">TechGeek Auto Paint &amp; Electronic</div>
+    <div class="lg-fade lg-d2" style="font-size:12px;color:#888;margin-bottom:20px;">Point of Sale</div>
     <input class="lg-fade lg-d3 lg-input" type="password" id="login-pass" placeholder="Enter password" autocomplete="current-password" style="width:100%;font-size:16px;padding:13px 14px;border-radius:12px;border:1.5px solid #ddd;background:#fafafa;text-align:center;margin-bottom:10px;outline:none;">
     <div id="login-err" style="color:#D64545;font-size:12px;font-weight:600;min-height:16px;margin-bottom:8px;"></div>
     <button class="lg-fade lg-d4 lg-btn" id="login-btn" style="width:100%;padding:13px;border:none;border-radius:12px;background:linear-gradient(135deg,#22B083,#0F6E56);color:#fff;font-size:15px;font-weight:700;cursor:pointer;">Log In</button>
@@ -6212,6 +6212,8 @@ function showLogin(){
   var g=document.getElementById('login-gate');
   var sp=document.getElementById('splash');
   if(sp) sp.style.display='none';
+  /* show the business name on the login screen */
+  try{ var lt=document.getElementById('lg-title'); if(lt && BRAND && BRAND.name) lt.textContent=BRAND.name; }catch(e){}
   if(g){ g.style.display='flex'; var pf=document.getElementById('login-pass'); if(pf) setTimeout(function(){pf.focus();},100); }
 }
 function hideLogin(){
